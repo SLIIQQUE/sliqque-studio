@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Send, Check } from "lucide-react";
 import { serviceDetails, formatPrice } from "@/data";
@@ -8,8 +8,10 @@ import { trackEvent } from "@/lib/analytics";
 
 export default function ContactPageClient() {
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isReady, setIsReady] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -37,6 +39,17 @@ export default function ContactPageClient() {
       "About my project: ",
     ];
     setFormData((cur) => ({ ...cur, project: service.contactValue, message: lines.filter((l, i) => l || i === 3).join("\n") }));
+  }, []);
+
+  // The form is visible before React starts, so visitors (or autofill) may already have
+  // filled fields in. Copy those values into state, or the next change would blank them.
+  // Runs after the prefill above so that what the visitor typed wins.
+  useEffect(() => {
+    // Until now a submit would reload the page and put the details in the URL, unsent.
+    setIsReady(true);
+    if (!formRef.current) return;
+    const typed = Array.from(new FormData(formRef.current).entries()).filter(([, value]) => value);
+    if (typed.length > 0) setFormData((cur) => ({ ...cur, ...Object.fromEntries(typed) }));
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -70,7 +83,8 @@ export default function ContactPageClient() {
       HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
     >,
   ) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData((cur) => ({ ...cur, [name]: value }));
   };
 
   if (isSubmitted) {
@@ -159,7 +173,7 @@ export default function ContactPageClient() {
               transition={{ duration: 0.8, delay: 0.2 }}
               className="lg:col-span-7"
             >
-              <form onSubmit={handleSubmit} className="space-y-8">
+              <form ref={formRef} onSubmit={handleSubmit} className="space-y-8">
                 {/* Honeypot: hidden from sighted users, but a bot that fills every field will fill this too. */}
                 <div className="sr-only" aria-hidden="true">
                   <label htmlFor="hp">Leave this field blank</label>
@@ -337,7 +351,7 @@ export default function ContactPageClient() {
 
                 <button
                   type="submit"
-                  disabled={isSending}
+                  disabled={!isReady || isSending}
                   className="group w-full md:w-auto px-10 py-5 bg-white text-black font-body font-bold text-[10px] uppercase tracking-[0.2em] hover:bg-white/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#050505] focus-visible:outline-none"
                 >
                   {isSending ? (
